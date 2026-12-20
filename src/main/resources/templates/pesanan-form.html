@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head(${pageTitle})}"></head>
+<body th:attr="data-role=${currentRole},data-pesanan-id=${pesananId}">
+<div th:replace="~{fragments/layout :: toastRegion}"></div>
+<div th:replace="~{fragments/layout :: appShell(~{::section})}">
+    <section class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900" th:text="${pageTitle}">Buat Pesanan Baru</h1>
+                <p class="text-sm text-slate-600 mt-0.5">Pilih satu supplier tujuan, tambahkan satu atau lebih barang beserta satuannya, lalu simpan draft atau ajukan ke owner.</p>
+            </div>
+            <a href="/pesanan" class="sb-btn sb-btn-secondary no-underline">Kembali ke Daftar</a>
+        </div>
+
+        <div id="form-psn-error" class="hidden rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"></div>
+
+        <form id="form-pesanan" class="space-y-6">
+            <div class="sb-card p-5 grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                <div>
+                    <label for="psn-supplier" class="block text-sm font-semibold text-slate-700 mb-1.5">Supplier Tujuan</label>
+                    <select id="psn-supplier" required class="sb-select">
+                        <option value="">Memuat daftar supplier...</option>
+                    </select>
+                </div>
+                <div class="text-sm text-slate-600">
+                    <p>Anda dapat menambahkan beberapa barang sekaligus untuk supplier ini. Konversi satuan dasar dan harga terhitung otomatis saat satuan dipilih.</p>
+                </div>
+            </div>
+
+            <div class="sb-card overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <h2 class="text-base font-bold text-slate-900">Item Barang Dipesan</h2>
+                        <span id="psn-item-count" class="sb-badge sb-badge-info tabular-nums">1 barang</span>
+                    </div>
+                    <button id="btn-add-row" type="button" class="sb-btn sb-btn-secondary sb-btn-sm">+ Tambah Barang</button>
+                </div>
+                <div class="sb-table-wrap">
+                    <table class="sb-table">
+                        <thead>
+                        <tr>
+                            <th class="min-w-[220px]">Barang</th>
+                            <th class="min-w-[160px]">Satuan</th>
+                            <th class="w-28">Jumlah</th>
+                            <th class="min-w-[140px]">Konversi Otomatis</th>
+                            <th class="w-40">Harga Satuan (Rp)</th>
+                            <th class="w-36">Subtotal</th>
+                            <th class="w-24">Hapus</th>
+                        </tr>
+                        </thead>
+                        <tbody id="tbody-items">
+                        <tr><td colspan="7" class="text-center py-6 text-slate-500">Memuat daftar barang...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="px-5 py-3 border-t border-slate-100 bg-white">
+                    <button id="btn-add-row-bottom" type="button" class="sb-btn sb-btn-secondary sb-btn-sm">
+                        + Tambah Barang Lain ke Pesanan Ini
+                    </button>
+                </div>
+                <div class="px-5 py-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div>
+                        <span class="text-sm text-slate-600">Estimasi Total Pesanan:</span>
+                        <span id="psn-total-display" class="ml-2 text-xl font-bold text-slate-900 tabular-nums">Rp 0</span>
+                    </div>
+                    <div class="flex flex-wrap gap-2.5">
+                        <button id="btn-save-draft" type="button" class="sb-btn sb-btn-secondary">Simpan sebagai Draft</button>
+                        <button id="btn-submit-ajukan" type="submit" class="sb-btn sb-btn-primary">Ajukan Pesanan ke Owner</button>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </section>
+</div>
+
+<script th:src="@{/js/app.js}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { apiFetch, escapeHtml, formatNumber, formatRupiah, showToast } = window.StokApp;
+  const editPesananId = document.body.dataset.pesananId || '';
+  let suppliers = [];
+  let barangList = [];
+
+  const supplierSelect = document.getElementById('psn-supplier');
+  const tbody = document.getElementById('tbody-items');
+  const errorBox = document.getElementById('form-psn-error');
+
+  async function init() {
+    try {
+      const [supData, brgData] = await Promise.all([
+        apiFetch('/api/supplier'),
+        apiFetch('/api/barang')
+      ]);
+      suppliers = supData;
+      barangList = brgData;
+
+      if (suppliers.length === 0 || barangList.length === 0) {
+        errorBox.textContent = 'Pastikan minimal 1 supplier dan 1 barang sudah tersedia di Data Master sebelum membuat pesanan.';
+        errorBox.classList.remove('hidden');
+      }
+
+      supplierSelect.innerHTML = '<option value="">-- Pilih Supplier --</option>'
+        + suppliers.map(s => `<option value="${s.supplierId}">${escapeHtml(s.namaSupplier)}</option>`).join('');
+
+      if (editPesananId) {
+        const existing = await apiFetch(`/api/pesanan/${editPesananId}`);
+        if (existing.status !== 'DRAFT') {
+          window.location.href = `/pesanan/${editPesananId}`;
+          return;
+        }
+        supplierSelect.value = existing.supplierId;
+        tbody.innerHTML = '';
+        existing.items.forEach(item => addRow(item));
+      } else {
+        tbody.innerHTML = '';
+        addRow();
+      }
+      recalculateTotal();
+    } catch (err) {
+      errorBox.textContent = err.message;
+      errorBox.classList.remove('hidden');
+    }
+  }
+
+  function getUnitOptions(barang, selectedSatuan) {
+    if (!barang) return '<option value="">Pilih barang dulu</option>';
+    const options = [{ label: `${barang.satuanDasar} (Dasar, x1)`, value: barang.satuanDasar, konversi: 1 }];
+    (barang.satuanList || []).forEach((s) => {
+      options.push({
+        label: `${s.satuanBesar} (1 = ${s.isiKonversi} ${barang.satuanDasar})`,
+        value: s.satuanBesar,
+        konversi: s.isiKonversi
+      });
+    });
+    return options.map((opt) => {
+      const sel = selectedSatuan && selectedSatuan.toLowerCase() === opt.value.toLowerCase() ? 'selected' : '';
+      return `<option value="${escapeHtml(opt.value)}" data-konversi="${opt.konversi}" ${sel}>${escapeHtml(opt.label)}</option>`;
+    }).join('');
+  }
+
+  function autoPrice(barang, satuanValue) {
+    if (!barang) return 0;
+    const supId = Number(supplierSelect.value);
+    const link = (barang.supplierList || []).find(s => s.supplierId === supId);
+    const basePrice = link ? Number(link.hargaBeli) : 0;
+    if (!basePrice) return 0;
+    const sat = (barang.satuanList || []).find(s => s.satuanBesar.toLowerCase() === String(satuanValue).toLowerCase());
+    return sat ? basePrice * sat.isiKonversi : basePrice;
+  }
+
+  function updateRowConversion(tr) {
+    const brgSelect = tr.querySelector('.row-barang');
+    const satSelect = tr.querySelector('.row-satuan');
+    const qtyInput = tr.querySelector('.row-qty');
+    const konvCell = tr.querySelector('.row-konversi');
+    const barang = barangList.find(item => item.kodeBarang === brgSelect.value);
+    if (!barang) {
+      konvCell.textContent = '-';
+      return;
+    }
+    const selectedOpt = satSelect.options[satSelect.selectedIndex];
+    const faktor = Number(selectedOpt?.dataset.konversi || 1);
+    const qty = Math.max(0, Number(qtyInput.value || 0));
+    konvCell.textContent = `${formatNumber(qty * faktor)} ${barang.satuanDasar}`;
+  }
+
+  function addRow(prefill = null) {
+    const tr = document.createElement('tr');
+    const barangOpts = '<option value="">-- Pilih Barang --</option>' + barangList.map((b) => {
+      const sel = prefill && prefill.kodeBarang === b.kodeBarang ? 'selected' : '';
+      return `<option value="${escapeHtml(b.kodeBarang)}" ${sel}>${escapeHtml(b.kodeBarang)} - ${escapeHtml(b.namaBarang)}</option>`;
+    }).join('');
+
+    tr.innerHTML = `
+      <td><select class="sb-select row-barang" required>${barangOpts}</select></td>
+      <td><select class="sb-select row-satuan" required></select></td>
+      <td><input type="number" min="1" value="${prefill ? prefill.jumlahPesan : 1}" required class="sb-input tabular-nums row-qty"></td>
+      <td class="tabular-nums text-xs font-semibold text-blue-700 row-konversi">-</td>
+      <td><input type="number" min="0" step="100" value="${prefill ? prefill.hargaSatuan : 0}" required class="sb-input tabular-nums row-harga"></td>
+      <td class="tabular-nums font-semibold row-subtotal">Rp 0</td>
+      <td><button type="button" class="sb-btn sb-btn-danger sb-btn-sm row-remove">Hapus</button></td>
+    `;
+    tbody.appendChild(tr);
+
+    const brgSelect = tr.querySelector('.row-barang');
+    const satSelect = tr.querySelector('.row-satuan');
+    const qtyInput = tr.querySelector('.row-qty');
+    const hargaInput = tr.querySelector('.row-harga');
+
+    function syncUnits(keepPrice) {
+      const b = barangList.find(item => item.kodeBarang === brgSelect.value);
+      satSelect.innerHTML = getUnitOptions(b, prefill ? prefill.satuan : '');
+      if (!keepPrice && b) {
+        hargaInput.value = autoPrice(b, satSelect.value);
+      }
+      updateRowConversion(tr);
+      recalculateTotal();
+    }
+
+    syncUnits(Boolean(prefill));
+
+    brgSelect.addEventListener('change', () => syncUnits(false));
+    satSelect.addEventListener('change', () => {
+      const b = barangList.find(item => item.kodeBarang === brgSelect.value);
+      const suggested = autoPrice(b, satSelect.value);
+      if (suggested > 0) hargaInput.value = suggested;
+      updateRowConversion(tr);
+      recalculateTotal();
+    });
+    qtyInput.addEventListener('input', () => {
+      updateRowConversion(tr);
+      recalculateTotal();
+    });
+    hargaInput.addEventListener('input', recalculateTotal);
+    tr.querySelector('.row-remove').addEventListener('click', () => {
+      if (tbody.querySelectorAll('tr').length === 1) {
+        showToast('Pesanan minimal memiliki 1 baris item.', 'info');
+        return;
+      }
+      tr.remove();
+      recalculateTotal();
+    });
+    recalculateTotal();
+  }
+
+  function recalculateTotal() {
+    let grandTotal = 0;
+    const rows = tbody.querySelectorAll('tr');
+    rows.forEach((tr) => {
+      const qty = Number(tr.querySelector('.row-qty')?.value || 0);
+      const harga = Number(tr.querySelector('.row-harga')?.value || 0);
+      const sub = qty * harga;
+      grandTotal += sub;
+      const cell = tr.querySelector('.row-subtotal');
+      if (cell) cell.textContent = formatRupiah(sub);
+    });
+    document.getElementById('psn-total-display').textContent = formatRupiah(grandTotal);
+    document.getElementById('psn-item-count').textContent = `${rows.length} barang`;
+  }
+
+  async function submitOrder(ajukanLangsung) {
+    errorBox.classList.add('hidden');
+    const supplierId = Number(supplierSelect.value);
+    if (!supplierId) {
+      errorBox.textContent = 'Supplier tujuan wajib dipilih.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+
+    const items = [];
+    let invalid = false;
+    tbody.querySelectorAll('tr').forEach((tr) => {
+      const kodeBarang = tr.querySelector('.row-barang').value;
+      const satuan = tr.querySelector('.row-satuan').value;
+      const jumlahPesan = Number(tr.querySelector('.row-qty').value);
+      const hargaSatuan = Number(tr.querySelector('.row-harga').value);
+      if (!kodeBarang || !satuan || jumlahPesan < 1 || hargaSatuan < 0) {
+        invalid = true;
+      }
+      items.push({ kodeBarang, satuan, jumlahPesan, hargaSatuan });
+    });
+
+    if (invalid || items.length === 0) {
+      errorBox.textContent = 'Pastikan setiap baris barang, satuan, jumlah pesan (>= 1), dan harga terisi valid.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+
+    const draftBtn = document.getElementById('btn-save-draft');
+    const ajukanBtn = document.getElementById('btn-submit-ajukan');
+    draftBtn.disabled = true;
+    ajukanBtn.disabled = true;
+
+    try {
+      const url = editPesananId ? `/api/pesanan/${editPesananId}` : '/api/pesanan';
+      const method = editPesananId ? 'PUT' : 'POST';
+      const saved = await apiFetch(url, {
+        method,
+        body: JSON.stringify({ supplierId, ajukanLangsung, items })
+      });
+      showToast(ajukanLangsung ? 'Pesanan berhasil diajukan ke owner.' : 'Draft pesanan berhasil disimpan.', 'success');
+      window.location.href = `/pesanan/${saved.pesananId}`;
+    } catch (err) {
+      errorBox.textContent = err.message;
+      errorBox.classList.remove('hidden');
+      draftBtn.disabled = false;
+      ajukanBtn.disabled = false;
+    }
+  }
+
+  supplierSelect.addEventListener('change', () => {
+    tbody.querySelectorAll('tr').forEach((tr) => {
+      const kode = tr.querySelector('.row-barang').value;
+      const sat = tr.querySelector('.row-satuan').value;
+      const b = barangList.find(item => item.kodeBarang === kode);
+      if (b) {
+        const suggested = autoPrice(b, sat);
+        if (suggested > 0) tr.querySelector('.row-harga').value = suggested;
+      }
+    });
+    recalculateTotal();
+  });
+
+  document.getElementById('btn-add-row').addEventListener('click', () => addRow());
+  document.getElementById('btn-add-row-bottom').addEventListener('click', () => addRow());
+  document.getElementById('btn-save-draft').addEventListener('click', () => submitOrder(false));
+  document.getElementById('form-pesanan').addEventListener('submit', (e) => {
+    e.preventDefault();
+    submitOrder(true);
+  });
+
+  init();
+});
+</script>
+</body>
+</html>

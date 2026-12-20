@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Penerimaan Barang')}"></head>
+<body th:attr="data-role=${currentRole},data-pesanan-id=${pesananId}">
+<div th:replace="~{fragments/layout :: toastRegion}"></div>
+<div th:replace="~{fragments/layout :: appShell(~{::section})}">
+    <section class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">Penerimaan Barang <span id="trm-id-title" class="font-mono-code"></span></h1>
+                <p class="text-sm text-slate-600 mt-0.5">Masukkan jumlah diterima per item untuk menambah stok dan menerbitkan faktur otomatis.</p>
+            </div>
+            <a th:href="@{'/pesanan/' + ${pesananId}}" class="sb-btn sb-btn-secondary no-underline">Kembali ke Detail</a>
+        </div>
+
+        <div id="trm-error" class="hidden rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"></div>
+
+        <form id="form-terima" class="space-y-6">
+            <div class="sb-card overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-slate-900">Rincian Barang Diterima</h2>
+                        <p id="trm-sup-info" class="text-xs text-slate-600">Memuat info supplier...</p>
+                    </div>
+                </div>
+                <div class="sb-table-wrap">
+                    <table class="sb-table">
+                        <thead>
+                        <tr>
+                            <th>Barang</th>
+                            <th>Satuan Pesan</th>
+                            <th class="text-right">Dipesan</th>
+                            <th class="w-40">Jumlah Diterima</th>
+                            <th>Konversi Masuk Gudang</th>
+                            <th class="text-right">Subtotal Tagihan</th>
+                        </tr>
+                        </thead>
+                        <tbody id="trm-tbody">
+                        <tr><td colspan="6" class="text-center py-8 text-slate-500">Memuat item pesanan...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="sb-card p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+                <div class="space-y-1">
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Metode Pembayaran (Ditentukan Owner)</p>
+                    <div id="trm-metode-display" class="flex items-center gap-2 text-sm font-semibold text-slate-900">Memuat...</div>
+                </div>
+
+                <div class="md:text-right space-y-2">
+                    <p class="text-sm text-slate-600">Total Tagihan Faktur: <strong id="trm-total" class="text-xl text-slate-900 tabular-nums">Rp 0</strong></p>
+                    <button id="trm-submit-btn" type="submit" class="sb-btn sb-btn-primary w-full md:w-auto">
+                        Konfirmasi Penerimaan &amp; Buat Faktur
+                    </button>
+                </div>
+            </div>
+        </form>
+    </section>
+</div>
+
+<script th:src="@{/js/app.js}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { apiFetch, escapeHtml, formatNumber, formatRupiah, badgeMetodeBayar, showToast } = window.StokApp;
+  const pesananId = document.body.dataset.pesananId;
+  const errorBox = document.getElementById('trm-error');
+  let pesananData = null;
+
+  async function loadOrder() {
+    try {
+      pesananData = await apiFetch(`/api/pesanan/${pesananId}`);
+      document.getElementById('trm-id-title').textContent = `PO${pesananData.pesananId}`;
+      document.getElementById('trm-sup-info').textContent = `Supplier: ${pesananData.namaSupplier}`;
+
+      const metodeBox = document.getElementById('trm-metode-display');
+      if (pesananData.metodeBayar === 'KREDIT') {
+        metodeBox.innerHTML = `${badgeMetodeBayar(pesananData.metodeBayar, pesananData.tenorHari)} <span class="text-slate-600 font-normal">Jatuh tempo ${pesananData.tenorHari} hari sejak diterima</span>`;
+      } else if (pesananData.metodeBayar === 'CASH') {
+        metodeBox.innerHTML = `${badgeMetodeBayar(pesananData.metodeBayar, null)} <span class="text-slate-600 font-normal">Faktur langsung berstatus LUNAS</span>`;
+      } else {
+        metodeBox.innerHTML = '<span class="text-red-700">Belum ditetapkan Owner</span>';
+      }
+
+      if (pesananData.status !== 'DISETUJUI' || !pesananData.metodeBayar) {
+        errorBox.textContent = pesananData.status !== 'DISETUJUI'
+          ? `Pesanan berstatus ${pesananData.status}. Hanya pesanan DISETUJUI yang dapat diterima.`
+          : 'Metode pembayaran belum ditetapkan oleh Owner.';
+        errorBox.classList.remove('hidden');
+        document.getElementById('trm-submit-btn').disabled = true;
+      }
+
+      const tbody = document.getElementById('trm-tbody');
+      tbody.innerHTML = (pesananData.items || []).map((item) => `
+        <tr data-detail-id="${item.detailPesananId}" data-konversi="${item.isiKonversi}" data-harga="${item.hargaSatuan}" data-dasar="${escapeHtml(item.satuanDasar)}">
+          <td>
+            <p class="font-semibold text-slate-900">${escapeHtml(item.namaBarang)}</p>
+            <p class="font-mono-code text-xs text-slate-500">${escapeHtml(item.kodeBarang)}</p>
+          </td>
+          <td>${escapeHtml(item.satuan)} (x${item.isiKonversi} ${escapeHtml(item.satuanDasar)})</td>
+          <td class="text-right tabular-nums font-medium">${formatNumber(item.jumlahPesan)}</td>
+          <td>
+            <label for="qty-${item.detailPesananId}" class="sr-only">Jumlah diterima ${escapeHtml(item.namaBarang)}</label>
+            <input id="qty-${item.detailPesananId}" type="number" min="0" value="${item.jumlahPesan}" required class="sb-input tabular-nums trm-qty">
+          </td>
+          <td class="tabular-nums font-semibold text-emerald-700 trm-konversi"></td>
+          <td class="text-right tabular-nums font-semibold trm-sub"></td>
+        </tr>
+      `).join('');
+
+      tbody.querySelectorAll('.trm-qty').forEach(inp => inp.addEventListener('input', recalc));
+      recalc();
+    } catch (err) {
+      errorBox.textContent = err.message;
+      errorBox.classList.remove('hidden');
+    }
+  }
+
+  function recalc() {
+    let total = 0;
+    document.querySelectorAll('#trm-tbody tr[data-detail-id]').forEach((tr) => {
+      const qty = Math.max(0, Number(tr.querySelector('.trm-qty').value || 0));
+      const konv = Number(tr.dataset.konversi || 1);
+      const harga = Number(tr.dataset.harga || 0);
+      const dasar = tr.dataset.dasar || '';
+      const masuk = qty * konv;
+      const sub = qty * harga;
+      total += sub;
+      tr.querySelector('.trm-konversi').textContent = `+${formatNumber(masuk)} ${dasar}`;
+      tr.querySelector('.trm-sub').textContent = formatRupiah(sub);
+    });
+    document.getElementById('trm-total').textContent = formatRupiah(total);
+  }
+
+  document.getElementById('form-terima').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorBox.classList.add('hidden');
+
+    const items = [];
+    let hasNegative = false;
+    document.querySelectorAll('#trm-tbody tr[data-detail-id]').forEach((tr) => {
+      const detailPesananId = Number(tr.dataset.detailId);
+      const jumlahDiterima = Number(tr.querySelector('.trm-qty').value);
+      if (Number.isNaN(jumlahDiterima) || jumlahDiterima < 0) hasNegative = true;
+      items.push({ detailPesananId, jumlahDiterima });
+    });
+
+    if (hasNegative) {
+      errorBox.textContent = 'Jumlah diterima tidak boleh bernilai negatif.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+
+    const btn = document.getElementById('trm-submit-btn');
+    btn.disabled = true;
+    btn.textContent = 'Memproses penerimaan...';
+
+    try {
+      const faktur = await apiFetch(`/api/pesanan/${pesananId}/terima`, {
+        method: 'POST',
+        body: JSON.stringify({ items })
+      });
+      showToast(`Penerimaan berhasil. Faktur F${faktur.fakturId} telah dibuat.`, 'success');
+      window.location.href = `/faktur/${faktur.fakturId}`;
+    } catch (err) {
+      errorBox.textContent = err.message;
+      errorBox.classList.remove('hidden');
+      btn.disabled = false;
+      btn.textContent = 'Konfirmasi Penerimaan & Buat Faktur';
+    }
+  });
+
+  loadOrder();
+});
+</script>
+</body>
+</html>

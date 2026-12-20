@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Kategori Barang')}"></head>
+<body th:attr="data-role=${currentRole}">
+<div th:replace="~{fragments/layout :: toastRegion}"></div>
+<div th:replace="~{fragments/layout :: appShell(~{::section})}">
+    <section class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">Kategori Barang</h1>
+                <p class="text-sm text-slate-600 mt-0.5">Kelompokkan produk sembako agar pencarian dan laporan stok lebih teratur.</p>
+            </div>
+            <button th:if="${isStaf}" id="btn-add-kategori" type="button" class="sb-btn sb-btn-primary">
+                Tambah Kategori
+            </button>
+        </div>
+
+        <div id="kat-error" class="hidden sb-card p-4 border-red-200 bg-red-50 flex items-center justify-between gap-3">
+            <p id="kat-error-text" class="text-sm text-red-900"></p>
+            <button id="kat-retry-btn" type="button" class="sb-btn sb-btn-secondary sb-btn-sm">Coba Lagi</button>
+        </div>
+
+        <div class="sb-card overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <h2 class="text-base font-bold text-slate-900">Daftar Kategori</h2>
+                <div class="w-full sm:w-64">
+                    <label for="kat-search" class="sr-only">Cari kategori</label>
+                    <input id="kat-search" type="search" placeholder="Cari nama kategori..." class="sb-input">
+                </div>
+            </div>
+            <div class="sb-table-wrap">
+                <table class="sb-table">
+                    <thead>
+                    <tr>
+                        <th class="w-24">ID</th>
+                        <th>Nama Kategori</th>
+                        <th th:if="${isStaf}" class="w-48">Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tbody-kategori">
+                    <tr><td th:colspan="${isStaf} ? 3 : 2" class="text-center py-8 text-slate-500">Memuat daftar kategori...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</div>
+
+<div id="modal-kategori" class="sb-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-kat-title">
+    <div class="sb-modal-panel max-w-md p-6">
+        <div class="flex items-center justify-between mb-4">
+            <h2 id="modal-kat-title" class="text-lg font-bold text-slate-900">Tambah Kategori</h2>
+            <button type="button" data-close-modal="modal-kategori" aria-label="Tutup dialog"
+                    class="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100">&times;</button>
+        </div>
+        <div id="modal-kat-err" class="hidden mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900"></div>
+        <form id="form-kategori" class="space-y-4">
+            <input type="hidden" id="kat-id">
+            <div>
+                <label for="kat-nama" class="block text-sm font-semibold text-slate-700 mb-1.5">Nama Kategori</label>
+                <input id="kat-nama" type="text" required placeholder="Contoh: Beras, Minyak Goreng, Minuman" class="sb-input">
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button type="button" data-close-modal="modal-kategori" class="sb-btn sb-btn-secondary">Batal</button>
+                <button id="kat-submit-btn" type="submit" class="sb-btn sb-btn-primary">Simpan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script th:src="@{/js/app.js}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { apiFetch, escapeHtml, showToast, openModal, closeModal } = window.StokApp;
+  const isStaf = document.body.dataset.role === 'STAF';
+  let allKategori = [];
+
+  async function loadKategori() {
+    document.getElementById('kat-error').classList.add('hidden');
+    try {
+      allKategori = await apiFetch('/api/kategori');
+      renderTable();
+    } catch (err) {
+      document.getElementById('kat-error-text').textContent = err.message;
+      document.getElementById('kat-error').classList.remove('hidden');
+      document.getElementById('tbody-kategori').innerHTML =
+        `<tr><td colspan="${isStaf ? 3 : 2}" class="text-center py-8 text-red-700">Gagal memuat kategori.</td></tr>`;
+    }
+  }
+
+  function renderTable() {
+    const q = document.getElementById('kat-search').value.trim().toLowerCase();
+    const filtered = allKategori.filter(k => k.namaKategori.toLowerCase().includes(q));
+    const tbody = document.getElementById('tbody-kategori');
+
+    if (filtered.length === 0) {
+      const hint = allKategori.length === 0
+        ? (isStaf ? 'Belum ada kategori. Klik Tambah Kategori untuk membuat kategori pertama.' : 'Belum ada kategori terdaftar.')
+        : 'Tidak ada kategori yang cocok dengan kata kunci pencarian.';
+      tbody.innerHTML = `<tr><td colspan="${isStaf ? 3 : 2}" class="text-center py-8 text-slate-500">${hint}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = filtered.map((k) => `
+      <tr>
+        <td class="font-mono-code text-xs text-slate-600">K${k.kategoriId}</td>
+        <td class="font-semibold text-slate-900">${escapeHtml(k.namaKategori)}</td>
+        ${isStaf ? `
+        <td>
+          <div class="flex gap-2">
+            <button type="button" data-edit="${k.kategoriId}" class="sb-btn sb-btn-secondary sb-btn-sm">Ubah</button>
+            <button type="button" data-del="${k.kategoriId}" class="sb-btn sb-btn-danger sb-btn-sm">Hapus</button>
+          </div>
+        </td>` : ''}
+      </tr>
+    `).join('');
+  }
+
+  document.getElementById('kat-search').addEventListener('input', renderTable);
+  document.getElementById('kat-retry-btn').addEventListener('click', loadKategori);
+
+  document.querySelectorAll('[data-close-modal="modal-kategori"]').forEach((btn) => {
+    btn.addEventListener('click', () => closeModal('modal-kategori'));
+  });
+
+  if (isStaf) {
+    document.getElementById('btn-add-kategori').addEventListener('click', (e) => {
+      document.getElementById('modal-kat-title').textContent = 'Tambah Kategori';
+      document.getElementById('kat-id').value = '';
+      document.getElementById('kat-nama').value = '';
+      document.getElementById('modal-kat-err').classList.add('hidden');
+      openModal('modal-kategori', e.currentTarget);
+    });
+
+    document.getElementById('tbody-kategori').addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('button[data-edit]');
+      const delBtn = e.target.closest('button[data-del]');
+      if (editBtn) {
+        const id = Number(editBtn.dataset.edit);
+        const item = allKategori.find(k => k.kategoriId === id);
+        if (!item) return;
+        document.getElementById('modal-kat-title').textContent = 'Ubah Kategori';
+        document.getElementById('kat-id').value = item.kategoriId;
+        document.getElementById('kat-nama').value = item.namaKategori;
+        document.getElementById('modal-kat-err').classList.add('hidden');
+        openModal('modal-kategori', editBtn);
+      } else if (delBtn) {
+        const id = Number(delBtn.dataset.del);
+        const item = allKategori.find(k => k.kategoriId === id);
+        if (!window.confirm(`Hapus kategori "${item ? item.namaKategori : id}"?`)) return;
+        delBtn.disabled = true;
+        try {
+          await apiFetch(`/api/kategori/${id}`, { method: 'DELETE' });
+          showToast('Kategori berhasil dihapus.', 'success');
+          loadKategori();
+        } catch (err) {
+          showToast(err.message, 'error');
+          delBtn.disabled = false;
+        }
+      }
+    });
+
+    document.getElementById('form-kategori').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('kat-id').value;
+      const namaKategori = document.getElementById('kat-nama').value.trim();
+      const errEl = document.getElementById('modal-kat-err');
+      const submitBtn = document.getElementById('kat-submit-btn');
+
+      if (!namaKategori) {
+        errEl.textContent = 'Nama kategori wajib diisi.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      errEl.classList.add('hidden');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Menyimpan...';
+
+      try {
+        await apiFetch(id ? `/api/kategori/${id}` : '/api/kategori', {
+          method: id ? 'PUT' : 'POST',
+          body: JSON.stringify({ namaKategori })
+        });
+        closeModal('modal-kategori');
+        showToast(id ? 'Kategori berhasil diperbarui.' : 'Kategori berhasil ditambahkan.', 'success');
+        loadKategori();
+      } catch (err) {
+        errEl.textContent = err.message;
+        errEl.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Simpan';
+      }
+    });
+  }
+
+  loadKategori();
+});
+</script>
+</body>
+</html>

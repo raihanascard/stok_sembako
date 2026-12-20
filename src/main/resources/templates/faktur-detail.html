@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Detail & Cetak Faktur')}"></head>
+<body th:attr="data-role=${currentRole},data-faktur-id=${fakturId}">
+<div th:replace="~{fragments/layout :: toastRegion}"></div>
+<div th:replace="~{fragments/layout :: appShell(~{::section})}">
+    <section class="space-y-6">
+        <div class="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">Detail Faktur <span id="fkt-id-title" class="font-mono-code"></span></h1>
+                <p class="text-sm text-slate-600 mt-0.5">Bukti tagihan penerimaan barang dari supplier dan status pelunasannya.</p>
+            </div>
+            <div id="fkt-actions" class="flex flex-wrap gap-2">
+                <a href="/faktur" class="sb-btn sb-btn-secondary no-underline">Kembali</a>
+            </div>
+        </div>
+
+        <div id="fkt-det-error" class="hidden sb-card p-4 border-red-200 bg-red-50">
+            <p id="fkt-det-error-text" class="text-sm text-red-900"></p>
+        </div>
+
+        <article class="sb-card print-area p-6 sm:p-8 space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 border-b border-slate-200 pb-5">
+                <div>
+                    <p class="text-xs font-bold uppercase tracking-wider text-blue-700">Faktur Pembelian Gudang</p>
+                    <h2 class="text-xl font-bold text-slate-900 mt-1">StokSembako Gudang</h2>
+                    <p id="fkt-nomor" class="text-sm text-slate-600 font-mono-code mt-1">Memuat...</p>
+                </div>
+                <div class="sm:text-right space-y-1.5">
+                    <div id="fkt-status-badge"></div>
+                    <p class="text-sm text-slate-600">Metode Bayar: <strong id="fkt-metode" class="text-slate-900">-</strong></p>
+                    <p id="fkt-tempo-wrap" class="hidden text-sm text-slate-600">Jatuh Tempo: <strong id="fkt-tempo" class="text-slate-900">-</strong></p>
+                    <p id="fkt-tgl-bayar-wrap" class="hidden text-sm text-slate-600">Tanggal Lunas: <strong id="fkt-tgl-bayar" class="text-slate-900">-</strong></p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-lg bg-slate-50 border border-slate-200 p-4 text-sm">
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Supplier</p>
+                    <p id="fkt-sup-nama" class="text-base font-bold text-slate-900 mt-1">-</p>
+                </div>
+                <div>
+                    <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Referensi Pesanan</p>
+                    <p id="fkt-ref-po" class="font-mono-code font-semibold text-slate-900 mt-1">-</p>
+                    <p id="fkt-tgl-terima" class="text-xs text-slate-600 mt-0.5">-</p>
+                </div>
+            </div>
+
+            <div class="sb-table-wrap">
+                <table class="sb-table">
+                    <thead>
+                    <tr>
+                        <th>Kode</th>
+                        <th>Nama Barang</th>
+                        <th>Satuan</th>
+                        <th class="text-right">Jumlah Diterima</th>
+                        <th class="text-right">Harga Satuan</th>
+                        <th class="text-right">Subtotal</th>
+                    </tr>
+                    </thead>
+                    <tbody id="fkt-tbody">
+                    <tr><td colspan="6" class="text-center py-6 text-slate-500">Memuat rincian faktur...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex justify-end border-t border-slate-200 pt-4">
+                <div class="text-right">
+                    <span class="text-sm text-slate-600">Total Tagihan Faktur:</span>
+                    <span id="fkt-total" class="ml-2 text-2xl font-bold text-slate-900 tabular-nums">Rp 0</span>
+                </div>
+            </div>
+        </article>
+    </section>
+</div>
+
+<script th:src="@{/js/app.js}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { apiFetch, escapeHtml, formatDate, formatNumber, formatRupiah, badgeFaktur, showToast } = window.StokApp;
+  const fakturId = document.body.dataset.fakturId;
+  const isStaf = document.body.dataset.role === 'STAF';
+
+  async function loadFaktur() {
+    document.getElementById('fkt-det-error').classList.add('hidden');
+    try {
+      const f = await apiFetch(`/api/faktur/${fakturId}`);
+      document.getElementById('fkt-id-title').textContent = `F${f.fakturId}`;
+      document.getElementById('fkt-nomor').textContent = `Nomor Faktur: F${f.fakturId}`;
+      document.getElementById('fkt-status-badge').innerHTML = badgeFaktur(f.statusBayar);
+      document.getElementById('fkt-metode').textContent = f.metodeBayar;
+
+      const tempoWrap = document.getElementById('fkt-tempo-wrap');
+      if (f.jatuhTempo) {
+        document.getElementById('fkt-tempo').textContent = formatDate(f.jatuhTempo);
+        tempoWrap.classList.remove('hidden');
+      } else {
+        tempoWrap.classList.add('hidden');
+      }
+
+      const tglBayarWrap = document.getElementById('fkt-tgl-bayar-wrap');
+      if (f.tanggalBayar) {
+        document.getElementById('fkt-tgl-bayar').textContent = formatDate(f.tanggalBayar);
+        tglBayarWrap.classList.remove('hidden');
+      } else {
+        tglBayarWrap.classList.add('hidden');
+      }
+
+      document.getElementById('fkt-sup-nama').textContent = f.namaSupplier;
+      document.getElementById('fkt-ref-po').textContent = `PO${f.pesananId}`;
+      document.getElementById('fkt-tgl-terima').textContent = `Diterima: ${formatDate(f.tanggalTerima)}`;
+      document.getElementById('fkt-total').textContent = formatRupiah(f.totalBayar);
+
+      document.getElementById('fkt-tbody').innerHTML = (f.items || []).map((item) => `
+        <tr>
+          <td class="font-mono-code text-xs font-semibold">${escapeHtml(item.kodeBarang)}</td>
+          <td class="font-medium">${escapeHtml(item.namaBarang)}</td>
+          <td>${escapeHtml(item.satuan)}</td>
+          <td class="text-right tabular-nums">${formatNumber(item.jumlahDiterima !== null ? item.jumlahDiterima : item.jumlahPesan)}</td>
+          <td class="text-right tabular-nums">${escapeHtml(formatRupiah(item.hargaSatuan))}</td>
+          <td class="text-right tabular-nums font-semibold">${escapeHtml(formatRupiah(item.subtotal))}</td>
+        </tr>
+      `).join('');
+
+      const actions = ['<a href="/faktur" class="sb-btn sb-btn-secondary no-underline">Kembali</a>'];
+      actions.push('<button type="button" id="btn-cetak-faktur" class="sb-btn sb-btn-secondary">Cetak Faktur</button>');
+      if (isStaf && f.statusBayar === 'BELUM_LUNAS') {
+        actions.push('<button type="button" id="btn-bayar-faktur" class="sb-btn sb-btn-primary">Tandai Lunas</button>');
+      }
+      document.getElementById('fkt-actions').innerHTML = actions.join('');
+
+      document.getElementById('btn-cetak-faktur').addEventListener('click', () => window.print());
+      const bayarBtn = document.getElementById('btn-bayar-faktur');
+      if (bayarBtn) {
+        bayarBtn.addEventListener('click', async () => {
+          if (!window.confirm(`Tandai faktur F${f.fakturId} sebagai LUNAS hari ini?`)) return;
+          bayarBtn.disabled = true;
+          try {
+            await apiFetch(`/api/faktur/${f.fakturId}/bayar`, { method: 'PUT' });
+            showToast(`Faktur F${f.fakturId} berhasil dilunasi.`, 'success');
+            loadFaktur();
+          } catch (err) {
+            showToast(err.message, 'error');
+            bayarBtn.disabled = false;
+          }
+        });
+      }
+    } catch (err) {
+      document.getElementById('fkt-det-error-text').textContent = err.message;
+      document.getElementById('fkt-det-error').classList.remove('hidden');
+    }
+  }
+
+  loadFaktur();
+});
+</script>
+</body>
+</html>

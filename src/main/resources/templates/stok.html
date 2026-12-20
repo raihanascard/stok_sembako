@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Barang Keluar & Riwayat Stok')}"></head>
+<body th:attr="data-role=${currentRole}">
+<div th:replace="~{fragments/layout :: toastRegion}"></div>
+<div th:replace="~{fragments/layout :: appShell(~{::section})}">
+    <section class="space-y-6">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900" th:text="${isStaf} ? 'Barang Keluar & Riwayat Stok' : 'Riwayat Pergerakan Stok'">Barang Keluar &amp; Riwayat Stok</h1>
+            <p class="text-sm text-slate-600 mt-0.5">Catat pengurangan stok gudang untuk satu atau lebih barang sekaligus dan telusuri seluruh riwayat masuk maupun keluar.</p>
+        </div>
+
+        <div id="stk-error" class="hidden sb-card p-4 border-red-200 bg-red-50 flex items-center justify-between gap-3">
+            <p id="stk-error-text" class="text-sm text-red-900"></p>
+            <button id="stk-retry-btn" type="button" class="sb-btn sb-btn-secondary sb-btn-sm">Coba Lagi</button>
+        </div>
+
+        <section th:if="${isStaf}" id="keluar" class="sb-card overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <h2 class="text-base font-bold text-slate-900">Catat Barang Keluar</h2>
+                    <span id="klr-item-count" class="sb-badge sb-badge-info tabular-nums">1 barang</span>
+                </div>
+                <button id="btn-add-keluar-row" type="button" class="sb-btn sb-btn-secondary sb-btn-sm">+ Tambah Barang</button>
+            </div>
+
+            <div id="keluar-err" class="hidden mx-5 mt-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900"></div>
+
+            <form id="form-keluar">
+                <div class="sb-table-wrap">
+                    <table class="sb-table">
+                        <thead>
+                        <tr>
+                            <th class="min-w-[240px]">Barang</th>
+                            <th class="w-40">Stok Tersedia</th>
+                            <th class="w-40">Jumlah Keluar</th>
+                            <th class="w-24">Hapus</th>
+                        </tr>
+                        </thead>
+                        <tbody id="tbody-keluar-items">
+                        <tr><td colspan="4" class="text-center py-6 text-slate-500">Memuat daftar barang...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="px-5 py-3 border-t border-slate-100 bg-white">
+                    <button id="btn-add-keluar-bottom" type="button" class="sb-btn sb-btn-secondary sb-btn-sm">
+                        + Tambah Barang Lain
+                    </button>
+                </div>
+
+                <div class="px-5 py-4 bg-slate-50 border-t border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                    <div>
+                        <label for="klr-alasan" class="block text-sm font-semibold text-slate-700 mb-1.5">Alasan</label>
+                        <select id="klr-alasan" required class="sb-select">
+                            <option value="Pindah ke toko">Pindah ke toko</option>
+                            <option value="Rusak">Rusak</option>
+                            <option value="Hilang">Hilang</option>
+                            <option value="Lainnya">Lainnya</option>
+                        </select>
+                    </div>
+                    <div id="wrap-alasan-lain" class="hidden md:col-span-2">
+                        <label for="klr-alasan-custom" class="block text-sm font-semibold text-slate-700 mb-1.5">Keterangan Alasan Lainnya</label>
+                        <input id="klr-alasan-custom" type="text" placeholder="Tuliskan alasan pengurangan stok..." class="sb-input">
+                    </div>
+                    <div class="md:col-start-4 flex justify-end">
+                        <button id="klr-submit-btn" type="submit" class="sb-btn sb-btn-primary w-full">Simpan Barang Keluar</button>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <section class="sb-card overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                <h2 class="text-base font-bold text-slate-900">Riwayat Perubahan Stok</h2>
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                    <div class="w-full sm:w-64">
+                        <label for="rwy-filter-barang" class="sr-only">Filter berdasarkan barang</label>
+                        <select id="rwy-filter-barang" class="sb-select">
+                            <option value="">Semua Barang</option>
+                        </select>
+                    </div>
+                    <div class="w-full sm:w-44">
+                        <label for="rwy-filter-jenis" class="sr-only">Filter jenis mutasi</label>
+                        <select id="rwy-filter-jenis" class="sb-select">
+                            <option value="">Semua Jenis</option>
+                            <option value="MASUK">Masuk</option>
+                            <option value="KELUAR">Keluar</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="sb-table-wrap">
+                <table class="sb-table">
+                    <thead>
+                    <tr>
+                        <th>Waktu</th>
+                        <th>Kode Barang</th>
+                        <th>Nama Barang</th>
+                        <th>Jenis</th>
+                        <th class="text-right">Jumlah</th>
+                        <th>Alasan / Referensi</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tbody-riwayat">
+                    <tr><td colspan="6" class="text-center py-8 text-slate-500">Memuat riwayat stok...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </section>
+</div>
+
+<script th:src="@{/js/app.js}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { apiFetch, escapeHtml, formatDateTime, formatNumber, showToast } = window.StokApp;
+  const isStaf = document.body.dataset.role === 'STAF';
+  let barangList = [];
+
+  const filterBarang = document.getElementById('rwy-filter-barang');
+  const filterJenis = document.getElementById('rwy-filter-jenis');
+  const keluarTbody = document.getElementById('tbody-keluar-items');
+
+  function buildBarangOptionsHtml(selectedKode = '') {
+    const opts = barangList.map((b) => {
+      const sel = selectedKode === b.kodeBarang ? 'selected' : '';
+      return `<option value="${escapeHtml(b.kodeBarang)}" ${sel}>${escapeHtml(b.kodeBarang)} - ${escapeHtml(b.namaBarang)}</option>`;
+    }).join('');
+    return barangList.length === 0
+      ? '<option value="">Belum ada barang terdaftar</option>'
+      : '<option value="">-- Pilih Barang --</option>' + opts;
+  }
+
+  function updateRowStokHint(tr) {
+    const select = tr.querySelector('.klr-row-barang');
+    const stokCell = tr.querySelector('.klr-row-stok');
+    const b = barangList.find(item => item.kodeBarang === select.value);
+    stokCell.textContent = b ? `${formatNumber(b.stok)} ${b.satuanDasar}` : '-';
+  }
+
+  function updateKeluarCount() {
+    const countEl = document.getElementById('klr-item-count');
+    if (countEl && keluarTbody) {
+      const count = keluarTbody.querySelectorAll('tr[data-keluar-row]').length;
+      countEl.textContent = `${count} barang`;
+    }
+  }
+
+  function addKeluarRow() {
+    if (!keluarTbody) return;
+    const tr = document.createElement('tr');
+    tr.dataset.keluarRow = '1';
+    tr.innerHTML = `
+      <td><select class="sb-select klr-row-barang" required>${buildBarangOptionsHtml()}</select></td>
+      <td class="tabular-nums text-sm font-medium text-slate-700 klr-row-stok">-</td>
+      <td><input type="number" min="1" required placeholder="0" class="sb-input tabular-nums klr-row-jumlah"></td>
+      <td><button type="button" class="sb-btn sb-btn-danger sb-btn-sm klr-row-remove">Hapus</button></td>
+    `;
+    keluarTbody.appendChild(tr);
+
+    tr.querySelector('.klr-row-barang').addEventListener('change', () => updateRowStokHint(tr));
+    tr.querySelector('.klr-row-remove').addEventListener('click', () => {
+      if (keluarTbody.querySelectorAll('tr[data-keluar-row]').length === 1) {
+        showToast('Minimal pilih 1 barang untuk dicatat keluar.', 'info');
+        return;
+      }
+      tr.remove();
+      updateKeluarCount();
+    });
+    updateKeluarCount();
+  }
+
+  async function loadBarangOptions() {
+    barangList = await apiFetch('/api/barang');
+    const opts = barangList.map((b) =>
+      `<option value="${escapeHtml(b.kodeBarang)}">${escapeHtml(b.kodeBarang)} - ${escapeHtml(b.namaBarang)} (Stok: ${formatNumber(b.stok)} ${escapeHtml(b.satuanDasar)})</option>`
+    ).join('');
+
+    filterBarang.innerHTML = '<option value="">Semua Barang</option>' + opts;
+
+    if (keluarTbody) {
+      const existingRows = keluarTbody.querySelectorAll('tr[data-keluar-row]');
+      if (existingRows.length === 0) {
+        keluarTbody.innerHTML = '';
+        addKeluarRow();
+      } else {
+        existingRows.forEach((tr) => {
+          const sel = tr.querySelector('.klr-row-barang');
+          const cur = sel.value;
+          sel.innerHTML = buildBarangOptionsHtml(cur);
+          updateRowStokHint(tr);
+        });
+      }
+    }
+  }
+
+  async function loadRiwayat() {
+    document.getElementById('stk-error').classList.add('hidden');
+    const q = new URLSearchParams();
+    if (filterBarang.value) q.set('kodeBarang', filterBarang.value);
+    if (filterJenis.value) q.set('jenis', filterJenis.value);
+
+    try {
+      const qs = q.toString();
+      const list = await apiFetch(qs ? `/api/stok/riwayat?${qs}` : '/api/stok/riwayat');
+      renderRiwayat(list);
+    } catch (err) {
+      document.getElementById('stk-error-text').textContent = err.message;
+      document.getElementById('stk-error').classList.remove('hidden');
+      document.getElementById('tbody-riwayat').innerHTML =
+        '<tr><td colspan="6" class="text-center py-8 text-red-700">Gagal memuat riwayat stok.</td></tr>';
+    }
+  }
+
+  function renderRiwayat(list) {
+    const tbody = document.getElementById('tbody-riwayat');
+    if (list.length === 0) {
+      const hasFilter = filterBarang.value || filterJenis.value;
+      const msg = hasFilter
+        ? 'Tidak ada riwayat stok yang sesuai dengan filter.'
+        : 'Belum ada pergerakan stok tercatat. Riwayat bertambah saat barang diterima atau dikeluarkan.';
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-8 text-slate-500">${msg}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = list.map((r) => {
+      const badge = r.jenis === 'MASUK'
+        ? '<span class="sb-badge sb-badge-success">MASUK</span>'
+        : '<span class="sb-badge sb-badge-danger">KELUAR</span>';
+      const prefix = r.jenis === 'MASUK' ? '+' : '-';
+      return `
+        <tr>
+          <td class="text-xs text-slate-600 whitespace-nowrap">${escapeHtml(formatDateTime(r.tanggal))}</td>
+          <td class="font-mono-code text-xs font-semibold">${escapeHtml(r.kodeBarang)}</td>
+          <td class="font-medium">${escapeHtml(r.namaBarang)}</td>
+          <td>${badge}</td>
+          <td class="text-right tabular-nums font-semibold">${prefix}${formatNumber(r.jumlah)} ${escapeHtml(r.satuanDasar)}</td>
+          <td class="text-slate-700">${escapeHtml(r.alasan)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  if (isStaf) {
+    const alasanSelect = document.getElementById('klr-alasan');
+    const customWrap = document.getElementById('wrap-alasan-lain');
+    const customInput = document.getElementById('klr-alasan-custom');
+
+    document.getElementById('btn-add-keluar-row').addEventListener('click', addKeluarRow);
+    document.getElementById('btn-add-keluar-bottom').addEventListener('click', addKeluarRow);
+
+    alasanSelect.addEventListener('change', () => {
+      const isOther = alasanSelect.value === 'Lainnya';
+      customWrap.classList.toggle('hidden', !isOther);
+      customInput.required = isOther;
+    });
+
+    document.getElementById('form-keluar').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errBox = document.getElementById('keluar-err');
+      errBox.classList.add('hidden');
+
+      const alasan = alasanSelect.value === 'Lainnya' ? customInput.value.trim() : alasanSelect.value;
+      const items = [];
+      let invalid = false;
+
+      keluarTbody.querySelectorAll('tr[data-keluar-row]').forEach((tr) => {
+        const kodeBarang = tr.querySelector('.klr-row-barang').value;
+        const jumlah = Number(tr.querySelector('.klr-row-jumlah').value);
+        if (!kodeBarang || Number.isNaN(jumlah) || jumlah < 1) {
+          invalid = true;
+        }
+        items.push({ kodeBarang, jumlah });
+      });
+
+      if (invalid || items.length === 0 || !alasan) {
+        errBox.textContent = 'Pastikan setiap barang, jumlah keluar (>= 1), dan alasan terisi valid.';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const btn = document.getElementById('klr-submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Menyimpan...';
+
+      try {
+        await apiFetch('/api/stok/keluar/batch', {
+          method: 'POST',
+          body: JSON.stringify({ alasan, items })
+        });
+        customInput.value = '';
+        keluarTbody.innerHTML = '';
+        addKeluarRow();
+        showToast(`${items.length} item barang keluar berhasil dicatat dan stok diperbarui.`, 'success');
+        await loadBarangOptions();
+        await loadRiwayat();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Simpan Barang Keluar';
+      }
+    });
+  }
+
+  filterBarang.addEventListener('change', loadRiwayat);
+  filterJenis.addEventListener('change', loadRiwayat);
+  document.getElementById('stk-retry-btn').addEventListener('click', loadRiwayat);
+
+  loadBarangOptions().then(loadRiwayat);
+});
+</script>
+</body>
+</html>

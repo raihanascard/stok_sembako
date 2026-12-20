@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Daftar Pesanan')}"></head>
+<body th:attr="data-role=${currentRole}">
+<div th:replace="~{fragments/layout :: toastRegion}"></div>
+<div th:replace="~{fragments/layout :: appShell(~{::section})}">
+    <section class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900" th:text="${isOwner} ? 'Persetujuan & Daftar Pesanan' : 'Pesanan ke Supplier'">Pesanan ke Supplier</h1>
+                <p class="text-sm text-slate-600 mt-0.5"
+                   th:text="${isOwner} ? 'Tinjau pesanan berstatus DIAJUKAN untuk disetujui atau ditolak.' : 'Buat pesanan pembelian, ajukan ke owner, cetak pesanan disetujui, dan catat penerimaan barang.'">
+                </p>
+            </div>
+            <a th:if="${isStaf}" href="/pesanan/baru" class="sb-btn sb-btn-primary no-underline">Buat Pesanan</a>
+        </div>
+
+        <div id="psn-error" class="hidden sb-card p-4 border-red-200 bg-red-50 flex items-center justify-between gap-3">
+            <p id="psn-error-text" class="text-sm text-red-900"></p>
+            <button id="psn-retry-btn" type="button" class="sb-btn sb-btn-secondary sb-btn-sm">Coba Lagi</button>
+        </div>
+
+        <div class="sb-card overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <h2 class="text-base font-bold text-slate-900">Daftar Pesanan Pembelian</h2>
+                <div class="w-full sm:w-56">
+                    <label for="psn-filter-status" class="sr-only">Filter status pesanan</label>
+                    <select id="psn-filter-status" class="sb-select">
+                        <option value="">Semua Status</option>
+                        <option value="DRAFT">Draft</option>
+                        <option value="DIAJUKAN">Diajukan</option>
+                        <option value="DISETUJUI">Disetujui</option>
+                        <option value="DITOLAK">Ditolak</option>
+                        <option value="DITERIMA">Diterima</option>
+                    </select>
+                </div>
+            </div>
+            <div class="sb-table-wrap">
+                <table class="sb-table">
+                    <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Tanggal Pesan</th>
+                        <th>Supplier</th>
+                        <th>Jumlah Item</th>
+                        <th>Estimasi Total</th>
+                        <th>Metode Bayar</th>
+                        <th>Status</th>
+                        <th>Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tbody-pesanan">
+                    <tr><td colspan="8" class="text-center py-8 text-slate-500">Memuat daftar pesanan...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script th:src="@{/js/app.js}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { apiFetch, escapeHtml, formatDate, formatRupiah, badgePesanan, badgeMetodeBayar, showToast, openApproveModal } = window.StokApp;
+  const role = document.body.dataset.role || '';
+  const isStaf = role === 'STAF';
+  const isOwner = role === 'OWNER';
+
+  const statusSelect = document.getElementById('psn-filter-status');
+  const urlStatus = new URLSearchParams(window.location.search).get('status');
+  if (urlStatus) {
+    statusSelect.value = urlStatus;
+  }
+
+  async function loadPesanan() {
+    document.getElementById('psn-error').classList.add('hidden');
+    const st = statusSelect.value;
+    try {
+      const list = await apiFetch(st ? `/api/pesanan?status=${encodeURIComponent(st)}` : '/api/pesanan');
+      renderTable(list);
+    } catch (err) {
+      document.getElementById('psn-error-text').textContent = err.message;
+      document.getElementById('psn-error').classList.remove('hidden');
+      document.getElementById('tbody-pesanan').innerHTML =
+        '<tr><td colspan="8" class="text-center py-8 text-red-700">Gagal memuat daftar pesanan.</td></tr>';
+    }
+  }
+
+  function renderTable(list) {
+    const tbody = document.getElementById('tbody-pesanan');
+    if (list.length === 0) {
+      const msg = statusSelect.value
+        ? 'Tidak ada pesanan dengan status yang dipilih.'
+        : (isStaf ? 'Belum ada pesanan. Klik Buat Pesanan untuk membuat pengajuan baru.' : 'Belum ada pesanan tercatat.');
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-slate-500">${msg}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = list.map((p) => {
+      const actions = [`<a href="/pesanan/${p.pesananId}" class="sb-btn sb-btn-secondary sb-btn-sm no-underline">Detail</a>`];
+
+      if (isStaf && p.status === 'DRAFT') {
+        actions.push(`<a href="/pesanan/${p.pesananId}/edit" class="sb-btn sb-btn-secondary sb-btn-sm no-underline">Ubah</a>`);
+        actions.push(`<button type="button" data-ajukan="${p.pesananId}" class="sb-btn sb-btn-primary sb-btn-sm">Ajukan</button>`);
+        actions.push(`<button type="button" data-hapus="${p.pesananId}" class="sb-btn sb-btn-danger sb-btn-sm">Hapus</button>`);
+      }
+      if (isOwner && p.status === 'DIAJUKAN') {
+        actions.push(`<button type="button" data-status="DISETUJUI" data-id="${p.pesananId}" class="sb-btn sb-btn-success sb-btn-sm">Setujui</button>`);
+        actions.push(`<button type="button" data-status="DITOLAK" data-id="${p.pesananId}" class="sb-btn sb-btn-danger sb-btn-sm">Tolak</button>`);
+      }
+      if (isStaf && p.status === 'DISETUJUI') {
+        actions.push(`<a href="/pesanan/${p.pesananId}/terima" class="sb-btn sb-btn-primary sb-btn-sm no-underline">Terima Barang</a>`);
+      }
+
+      return `
+        <tr>
+          <td class="font-mono-code font-semibold">PO${p.pesananId}</td>
+          <td>${escapeHtml(formatDate(p.tanggalPesan))}</td>
+          <td class="font-semibold text-slate-900">${escapeHtml(p.namaSupplier)}</td>
+          <td class="tabular-nums">${p.items ? p.items.length : 0} item</td>
+          <td class="tabular-nums font-semibold">${escapeHtml(formatRupiah(p.totalEstimasi))}</td>
+          <td>${badgeMetodeBayar(p.metodeBayar, p.tenorHari)}</td>
+          <td>${badgePesanan(p.status)}</td>
+          <td><div class="flex flex-wrap gap-1.5">${actions.join('')}</div></td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('tbody-pesanan').addEventListener('click', async (e) => {
+    const ajukanBtn = e.target.closest('button[data-ajukan]');
+    const hapusBtn = e.target.closest('button[data-hapus]');
+    const statusBtn = e.target.closest('button[data-status]');
+
+    if (ajukanBtn) {
+      const id = ajukanBtn.dataset.ajukan;
+      ajukanBtn.disabled = true;
+      try {
+        await apiFetch(`/api/pesanan/${id}/ajukan`, { method: 'PUT' });
+        showToast(`Pesanan PO${id} berhasil diajukan ke owner.`, 'success');
+        loadPesanan();
+      } catch (err) {
+        showToast(err.message, 'error');
+        ajukanBtn.disabled = false;
+      }
+    } else if (hapusBtn) {
+      const id = hapusBtn.dataset.hapus;
+      if (!window.confirm(`Hapus draft pesanan PO${id}?`)) return;
+      hapusBtn.disabled = true;
+      try {
+        await apiFetch(`/api/pesanan/${id}`, { method: 'DELETE' });
+        showToast(`Draft pesanan PO${id} berhasil dihapus.`, 'success');
+        loadPesanan();
+      } catch (err) {
+        showToast(err.message, 'error');
+        hapusBtn.disabled = false;
+      }
+    } else if (statusBtn) {
+      const id = statusBtn.dataset.id;
+      const status = statusBtn.dataset.status;
+      if (status === 'DISETUJUI') {
+        openApproveModal(id, statusBtn, loadPesanan);
+        return;
+      }
+      statusBtn.disabled = true;
+      try {
+        await apiFetch(`/api/pesanan/${id}/status`, {
+          method: 'PUT',
+          body: JSON.stringify({ status })
+        });
+        showToast(`Pesanan PO${id} ditolak.`, 'info');
+        loadPesanan();
+      } catch (err) {
+        showToast(err.message, 'error');
+        statusBtn.disabled = false;
+      }
+    }
+  });
+
+  statusSelect.addEventListener('change', loadPesanan);
+  document.getElementById('psn-retry-btn').addEventListener('click', loadPesanan);
+  loadPesanan();
+});
+</script>
+</body>
+</html>

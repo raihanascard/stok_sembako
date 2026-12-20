@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Dashboard Gudang')}"></head>
+<body th:attr="data-role=${currentRole}">
+<div th:replace="~{fragments/layout :: toastRegion}"></div>
+<div th:replace="~{fragments/layout :: appShell(~{::section})}">
+    <section class="space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900">Dashboard Gudang</h1>
+                <p class="text-sm text-slate-600 mt-0.5"
+                   th:text="${isOwner} ? 'Ringkasan persetujuan pesanan, stok menipis, dan faktur kredit jatuh tempo.' : 'Pantau stok menipis dan tagihan faktur kredit yang mendekati jatuh tempo.'">
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                <a th:if="${isStaf}" href="/pesanan/baru" class="sb-btn sb-btn-primary no-underline">Buat Pesanan</a>
+                <a th:if="${isStaf}" href="/stok" class="sb-btn sb-btn-secondary no-underline">Catat Barang Keluar</a>
+                <a th:if="${isOwner}" href="/pesanan?status=DIAJUKAN" class="sb-btn sb-btn-primary no-underline">Tinjau Pengajuan</a>
+            </div>
+        </div>
+
+        <div id="access-warning" class="hidden rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Halaman yang Anda tuju tidak tersedia untuk peran Anda.
+        </div>
+
+        <div id="dash-error" class="hidden sb-card p-5 border-red-200 bg-red-50">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <p id="dash-error-text" class="text-sm font-medium text-red-900">Gagal memuat ringkasan dashboard.</p>
+                <button id="dash-retry-btn" type="button" class="sb-btn sb-btn-secondary sb-btn-sm">Coba Lagi</button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <a href="/barang" class="sb-card p-4 hover:border-blue-300 transition-colors no-underline block">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Barang</span>
+                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                        </svg>
+                    </span>
+                </div>
+                <p id="metric-total-barang" class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">-</p>
+                <p class="mt-1 text-xs text-slate-500">Data master barang gudang</p>
+            </a>
+
+            <a href="#sec-stok-menipis" class="sb-card p-4 hover:border-amber-300 transition-colors no-underline block">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Stok Menipis</span>
+                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                            <line x1="12" y1="9" x2="12" y2="13"/>
+                            <line x1="12" y1="17" x2="12.01" y2="17"/>
+                        </svg>
+                    </span>
+                </div>
+                <p id="metric-stok-menipis" class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">-</p>
+                <p class="mt-1 text-xs text-slate-500">Stok di bawah atau sama minimum</p>
+            </a>
+
+            <a href="#sec-faktur-tempo" class="sb-card p-4 hover:border-red-300 transition-colors no-underline block">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Faktur Jatuh Tempo</span>
+                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-red-50 text-red-700">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10"/>
+                            <polyline points="12 6 12 12 16 14"/>
+                        </svg>
+                    </span>
+                </div>
+                <p id="metric-faktur-tempo" class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">-</p>
+                <p class="mt-1 text-xs text-slate-500">Kredit belum lunas (H-7 atau lewat)</p>
+            </a>
+
+            <a th:href="${isStaf} ? '#sec-pesanan-disetujui' : '/pesanan?status=DIAJUKAN'"
+               class="sb-card p-4 hover:border-indigo-300 transition-colors no-underline block">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500"
+                          th:text="${isStaf} ? 'Siap Diterima' : 'Menunggu Persetujuan'">Menunggu Persetujuan</span>
+                    <span class="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/>
+                            <rect x="9" y="3" width="6" height="4" rx="1"/>
+                        </svg>
+                    </span>
+                </div>
+                <p id="metric-pesanan-aksi" class="mt-2 text-2xl font-bold text-slate-900 tabular-nums">-</p>
+                <p class="mt-1 text-xs text-slate-500"
+                   th:text="${isStaf} ? 'Pesanan disetujui, siap diterima' : 'Pesanan berstatus DIAJUKAN'">Pesanan berstatus DIAJUKAN</p>
+            </a>
+        </div>
+
+        <section id="sec-pesanan-disetujui" class="sb-card overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <h2 class="text-base font-bold text-slate-900">Pesanan Disetujui (Siap Diterima)</h2>
+                    <span id="badge-disetujui-count" class="hidden sb-badge sb-badge-info tabular-nums">0</span>
+                </div>
+                <a href="/pesanan?status=DISETUJUI" class="text-sm font-semibold text-blue-700 hover:underline no-underline">Lihat Semua Disetujui</a>
+            </div>
+            <div class="sb-table-wrap">
+                <table class="sb-table">
+                    <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Tanggal</th>
+                        <th>Supplier</th>
+                        <th>Item</th>
+                        <th>Metode Bayar</th>
+                        <th>Estimasi Total</th>
+                        <th>Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tbody-pesanan-disetujui">
+                    <tr><td colspan="7" class="text-center py-6 text-slate-500">Memuat pesanan disetujui...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="sec-faktur-kredit" class="sb-card overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <h2 class="text-base font-bold text-slate-900">Faktur Kredit Belum Lunas</h2>
+                    <span id="badge-kredit-count" class="hidden sb-badge sb-badge-warning tabular-nums">0</span>
+                </div>
+                <a href="/faktur?statusBayar=BELUM_LUNAS" class="text-sm font-semibold text-blue-700 hover:underline no-underline">Lihat Semua Belum Lunas</a>
+            </div>
+            <div class="sb-table-wrap">
+                <table class="sb-table">
+                    <thead>
+                    <tr>
+                        <th>Faktur</th>
+                        <th>Pesanan</th>
+                        <th>Supplier</th>
+                        <th>Tgl Terima</th>
+                        <th>Total Tagihan</th>
+                        <th>Status Tempo</th>
+                        <th>Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tbody-faktur-kredit">
+                    <tr><td colspan="7" class="text-center py-6 text-slate-500">Memuat faktur kredit belum lunas...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="sec-pengajuan" class="sb-card overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <h2 class="text-base font-bold text-slate-900">Pengajuan Pesanan Menunggu Keputusan</h2>
+                <a href="/pesanan?status=DIAJUKAN" class="text-sm font-semibold text-blue-700 hover:underline no-underline">Lihat Semua Pesanan</a>
+            </div>
+            <div class="sb-table-wrap">
+                <table class="sb-table">
+                    <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Tanggal</th>
+                        <th>Supplier</th>
+                        <th>Item</th>
+                        <th>Estimasi Total</th>
+                        <th>Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tbody-pengajuan">
+                    <tr><td colspan="6" class="text-center py-6 text-slate-500">Memuat data pengajuan...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <section id="sec-stok-menipis" class="sb-card overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <h2 class="text-base font-bold text-slate-900">Barang Stok Menipis</h2>
+                    <a href="/barang" class="text-sm font-semibold text-blue-700 hover:underline no-underline">Kelola Barang</a>
+                </div>
+                <div class="sb-table-wrap">
+                    <table class="sb-table">
+                        <thead>
+                        <tr>
+                            <th>Kode</th>
+                            <th>Nama Barang</th>
+                            <th>Stok</th>
+                            <th>Minimum</th>
+                        </tr>
+                        </thead>
+                        <tbody id="tbody-stok-menipis">
+                        <tr><td colspan="4" class="text-center py-6 text-slate-500">Memuat data stok menipis...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section id="sec-faktur-tempo" class="sb-card overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <h2 class="text-base font-bold text-slate-900">Faktur Kredit Jatuh Tempo (H-7)</h2>
+                    <a href="/faktur?statusBayar=BELUM_LUNAS" class="text-sm font-semibold text-blue-700 hover:underline no-underline">Lihat Faktur</a>
+                </div>
+                <div class="sb-table-wrap">
+                    <table class="sb-table">
+                        <thead>
+                        <tr>
+                            <th>Faktur</th>
+                            <th>Supplier</th>
+                            <th>Total</th>
+                            <th>Status Tempo</th>
+                            <th>Aksi</th>
+                        </tr>
+                        </thead>
+                        <tbody id="tbody-faktur-tempo">
+                        <tr><td colspan="5" class="text-center py-6 text-slate-500">Memuat data faktur kredit...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </section>
+</div>
+
+<script th:src="@{/js/app.js}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { apiFetch, escapeHtml, formatDate, formatNumber, formatRupiah, formatMetodeBayar, badgeJatuhTempo, showToast, openApproveModal, updateAlertBadge } = window.StokApp;
+  const role = document.body.dataset.role || '';
+  const isOwner = role === 'OWNER';
+  const isStaf = role === 'STAF';
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('akses') === 'ditolak') {
+    document.getElementById('access-warning').classList.remove('hidden');
+  }
+
+  async function loadDashboard() {
+    const errorBox = document.getElementById('dash-error');
+    errorBox.classList.add('hidden');
+
+    try {
+      const data = await apiFetch('/api/dashboard');
+      document.getElementById('metric-total-barang').textContent = formatNumber(data.totalBarang);
+      document.getElementById('metric-stok-menipis').textContent = formatNumber(data.totalStokMenipis);
+      document.getElementById('metric-faktur-tempo').textContent = formatNumber(data.totalFakturJatuhTempo);
+      document.getElementById('metric-pesanan-aksi').textContent = formatNumber(
+        isStaf ? data.totalPesananDisetujui : data.totalPesananMenunggu
+      );
+
+      renderPesananDisetujui(data.pesananDisetujuiList || []);
+      renderFakturKredit(data.fakturKreditBelumLunasList || []);
+      renderPengajuan(data.pesananMenungguList || []);
+      renderStokMenipis(data.stokMenipisList || []);
+      renderFakturTempo(data.fakturJatuhTempoList || []);
+      updateAlertBadge(data);
+    } catch (err) {
+      document.getElementById('dash-error-text').textContent = err.message || 'Gagal memuat data dashboard.';
+      errorBox.classList.remove('hidden');
+      document.getElementById('tbody-pesanan-disetujui').innerHTML = '<tr><td colspan="7" class="text-center py-6 text-red-700">Data gagal dimuat.</td></tr>';
+      document.getElementById('tbody-faktur-kredit').innerHTML = '<tr><td colspan="7" class="text-center py-6 text-red-700">Data gagal dimuat.</td></tr>';
+      document.getElementById('tbody-pengajuan').innerHTML = '<tr><td colspan="6" class="text-center py-6 text-red-700">Data gagal dimuat.</td></tr>';
+      document.getElementById('tbody-stok-menipis').innerHTML = '<tr><td colspan="4" class="text-center py-6 text-red-700">Data gagal dimuat.</td></tr>';
+      document.getElementById('tbody-faktur-tempo').innerHTML = '<tr><td colspan="5" class="text-center py-6 text-red-700">Data gagal dimuat.</td></tr>';
+    }
+  }
+
+  function renderPesananDisetujui(list) {
+    const tbody = document.getElementById('tbody-pesanan-disetujui');
+    const badgeCount = document.getElementById('badge-disetujui-count');
+    if (badgeCount) {
+      if (list.length > 0) {
+        badgeCount.textContent = formatNumber(list.length);
+        badgeCount.classList.remove('hidden');
+      } else {
+        badgeCount.classList.add('hidden');
+      }
+    }
+
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-slate-500">Belum ada pesanan berstatus DISETUJUI yang menunggu penerimaan.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = list.map((p) => {
+      const terimaAction = isStaf
+        ? `<a href="/pesanan/${p.pesananId}/terima" class="sb-btn sb-btn-primary sb-btn-sm no-underline">Terima Barang</a>`
+        : '';
+      return `
+        <tr>
+          <td class="font-mono-code font-semibold">PO${p.pesananId}</td>
+          <td>${escapeHtml(formatDate(p.tanggalPesan))}</td>
+          <td class="font-medium">${escapeHtml(p.namaSupplier)}</td>
+          <td class="tabular-nums">${p.items ? p.items.length : 0} item</td>
+          <td class="text-sm font-medium text-slate-800">${escapeHtml(formatMetodeBayar(p.metodeBayar, p.tenorHari))}</td>
+          <td class="tabular-nums font-semibold">${escapeHtml(formatRupiah(p.totalEstimasi))}</td>
+          <td>
+            <div class="flex flex-wrap gap-2">
+              <a href="/pesanan/${p.pesananId}" class="sb-btn sb-btn-secondary sb-btn-sm no-underline">Detail</a>
+              ${terimaAction}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderFakturKredit(list) {
+    const tbody = document.getElementById('tbody-faktur-kredit');
+    const badgeCount = document.getElementById('badge-kredit-count');
+    if (badgeCount) {
+      if (list.length > 0) {
+        badgeCount.textContent = formatNumber(list.length);
+        badgeCount.classList.remove('hidden');
+      } else {
+        badgeCount.classList.add('hidden');
+      }
+    }
+
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center py-6 text-slate-500">Semua faktur kredit sudah lunas.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = list.map((f) => {
+      const bayarBtn = isStaf
+        ? `<button type="button" data-action="pay" data-id="${f.fakturId}" class="sb-btn sb-btn-primary sb-btn-sm">Bayar</button>`
+        : '';
+      return `
+        <tr>
+          <td class="font-mono-code font-semibold">F${f.fakturId}</td>
+          <td class="font-mono-code text-slate-700">PO${f.pesananId}</td>
+          <td class="font-medium">${escapeHtml(f.namaSupplier)}</td>
+          <td>${escapeHtml(formatDate(f.tanggalTerima))}</td>
+          <td class="tabular-nums font-semibold">${escapeHtml(formatRupiah(f.totalBayar))}</td>
+          <td>${badgeJatuhTempo(f.statusJatuhTempo, f.jatuhTempo)}</td>
+          <td>
+            <div class="flex flex-wrap gap-2">
+              <a href="/faktur/${f.fakturId}" class="sb-btn sb-btn-secondary sb-btn-sm no-underline">Detail</a>
+              ${bayarBtn}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderPengajuan(list) {
+    const tbody = document.getElementById('tbody-pengajuan');
+    if (list.length === 0) {
+      const actionLink = isStaf
+        ? ' <a href="/pesanan/baru" class="text-blue-700 font-semibold hover:underline">Buat pesanan baru</a>.'
+        : '';
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-500">Tidak ada pesanan berstatus DIAJUKAN saat ini.${actionLink}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = list.map((p) => {
+      const ownerActions = isOwner
+        ? `<button type="button" data-action="approve" data-id="${p.pesananId}" class="sb-btn sb-btn-success sb-btn-sm">Setujui</button>
+           <button type="button" data-action="reject" data-id="${p.pesananId}" class="sb-btn sb-btn-danger sb-btn-sm">Tolak</button>`
+        : '';
+      return `
+        <tr>
+          <td class="font-mono-code font-semibold">PO${p.pesananId}</td>
+          <td>${escapeHtml(formatDate(p.tanggalPesan))}</td>
+          <td class="font-medium">${escapeHtml(p.namaSupplier)}</td>
+          <td class="tabular-nums">${p.items ? p.items.length : 0} item</td>
+          <td class="tabular-nums font-semibold">${escapeHtml(formatRupiah(p.totalEstimasi))}</td>
+          <td>
+            <div class="flex flex-wrap gap-2">
+              <a href="/pesanan/${p.pesananId}" class="sb-btn sb-btn-secondary sb-btn-sm no-underline">Detail</a>
+              ${ownerActions}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderStokMenipis(list) {
+    const tbody = document.getElementById('tbody-stok-menipis');
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="text-center py-6 text-slate-500">Semua stok barang aman di atas batas minimum.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map((b) => {
+      const badgeCls = b.stok === 0 ? 'sb-badge-danger' : 'sb-badge-warning';
+      return `
+        <tr>
+          <td class="font-mono-code text-xs font-semibold">${escapeHtml(b.kodeBarang)}</td>
+          <td>
+            <p class="font-medium text-slate-900">${escapeHtml(b.namaBarang)}</p>
+            <p class="text-xs text-slate-500">${escapeHtml(b.namaKategori)}</p>
+          </td>
+          <td><span class="sb-badge ${badgeCls} tabular-nums">${formatNumber(b.stok)} ${escapeHtml(b.satuanDasar)}</span></td>
+          <td class="tabular-nums text-slate-600">${formatNumber(b.stokMinimum)} ${escapeHtml(b.satuanDasar)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function renderFakturTempo(list) {
+    const tbody = document.getElementById('tbody-faktur-tempo');
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-slate-500">Tidak ada faktur kredit yang mendekati atau melewati jatuh tempo.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = list.map((f) => {
+      const bayarBtn = isStaf
+        ? `<button type="button" data-action="pay" data-id="${f.fakturId}" class="sb-btn sb-btn-primary sb-btn-sm">Bayar</button>`
+        : '';
+      return `
+        <tr>
+          <td class="font-mono-code font-semibold">F${f.fakturId}</td>
+          <td class="font-medium">${escapeHtml(f.namaSupplier)}</td>
+          <td class="tabular-nums font-semibold">${escapeHtml(formatRupiah(f.totalBayar))}</td>
+          <td>${badgeJatuhTempo(f.statusJatuhTempo, f.jatuhTempo)}</td>
+          <td>
+            <div class="flex flex-wrap gap-2">
+              <a href="/faktur/${f.fakturId}" class="sb-btn sb-btn-secondary sb-btn-sm no-underline">Detail</a>
+              ${bayarBtn}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('tbody-pengajuan').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-action]');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    if (btn.dataset.action === 'approve') {
+      openApproveModal(id, btn, loadDashboard);
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await apiFetch(`/api/pesanan/${id}/status`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: 'DITOLAK' })
+      });
+      showToast(`Pesanan PO${id} ditolak.`, 'info');
+      loadDashboard();
+    } catch (err) {
+      showToast(err.message, 'error');
+      btn.disabled = false;
+    }
+  });
+
+  async function handlePayClick(e) {
+    const btn = e.target.closest('button[data-action="pay"]');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    btn.disabled = true;
+    try {
+      await apiFetch(`/api/faktur/${id}/bayar`, { method: 'PUT' });
+      showToast(`Faktur F${id} berhasil ditandai lunas.`, 'success');
+      loadDashboard();
+    } catch (err) {
+      showToast(err.message, 'error');
+      btn.disabled = false;
+    }
+  }
+
+  document.getElementById('tbody-faktur-kredit').addEventListener('click', handlePayClick);
+  document.getElementById('tbody-faktur-tempo').addEventListener('click', handlePayClick);
+
+  document.getElementById('dash-retry-btn').addEventListener('click', loadDashboard);
+  loadDashboard();
+});
+</script>
+</body>
+</html>

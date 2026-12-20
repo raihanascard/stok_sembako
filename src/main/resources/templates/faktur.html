@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Daftar Faktur & Pembayaran')}"></head>
+<body th:attr="data-role=${currentRole}">
+<div th:replace="~{fragments/layout :: toastRegion}"></div>
+<div th:replace="~{fragments/layout :: appShell(~{::section})}">
+    <section class="space-y-6">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Daftar Faktur &amp; Pembayaran</h1>
+            <p class="text-sm text-slate-600 mt-0.5">Pantau tagihan pembelian tunai dan kredit, lunasi faktur tempo, serta cetak bukti faktur.</p>
+        </div>
+
+        <div id="fkt-error" class="hidden sb-card p-4 border-red-200 bg-red-50 flex items-center justify-between gap-3">
+            <p id="fkt-error-text" class="text-sm text-red-900"></p>
+            <button id="fkt-retry-btn" type="button" class="sb-btn sb-btn-secondary sb-btn-sm">Coba Lagi</button>
+        </div>
+
+        <div class="sb-card overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <h2 class="text-base font-bold text-slate-900">Daftar Faktur Supplier</h2>
+                <div class="w-full sm:w-56">
+                    <label for="fkt-filter-status" class="sr-only">Filter status pembayaran</label>
+                    <select id="fkt-filter-status" class="sb-select">
+                        <option value="">Semua Status</option>
+                        <option value="BELUM_LUNAS">Belum Lunas</option>
+                        <option value="LUNAS">Lunas</option>
+                    </select>
+                </div>
+            </div>
+            <div class="sb-table-wrap">
+                <table class="sb-table">
+                    <thead>
+                    <tr>
+                        <th>No. Faktur</th>
+                        <th>Pesanan</th>
+                        <th>Supplier</th>
+                        <th>Metode</th>
+                        <th>Total Tagihan</th>
+                        <th>Status Pembayaran</th>
+                        <th>Jatuh Tempo</th>
+                        <th>Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody id="tbody-faktur">
+                    <tr><td colspan="8" class="text-center py-8 text-slate-500">Memuat daftar faktur...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script th:src="@{/js/app.js}"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { apiFetch, escapeHtml, formatDate, formatRupiah, badgeFaktur, badgeJatuhTempo, showToast } = window.StokApp;
+  const isStaf = document.body.dataset.role === 'STAF';
+  const filterSelect = document.getElementById('fkt-filter-status');
+
+  const urlStatus = new URLSearchParams(window.location.search).get('statusBayar');
+  if (urlStatus) {
+    filterSelect.value = urlStatus;
+  }
+
+  async function loadFaktur() {
+    document.getElementById('fkt-error').classList.add('hidden');
+    const st = filterSelect.value;
+    try {
+      const list = await apiFetch(st ? `/api/faktur?statusBayar=${encodeURIComponent(st)}` : '/api/faktur');
+      renderTable(list);
+    } catch (err) {
+      document.getElementById('fkt-error-text').textContent = err.message;
+      document.getElementById('fkt-error').classList.remove('hidden');
+      document.getElementById('tbody-faktur').innerHTML =
+        '<tr><td colspan="8" class="text-center py-8 text-red-700">Gagal memuat daftar faktur.</td></tr>';
+    }
+  }
+
+  function renderTable(list) {
+    const tbody = document.getElementById('tbody-faktur');
+    if (list.length === 0) {
+      const msg = filterSelect.value
+        ? 'Tidak ada faktur dengan status pembayaran terpilih.'
+        : 'Belum ada faktur. Faktur dibuat otomatis saat barang dari pesanan disetujui diterima.';
+      tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-slate-500">${msg}</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = list.map((f) => {
+      const bayarBtn = (isStaf && f.statusBayar === 'BELUM_LUNAS')
+        ? `<button type="button" data-bayar="${f.fakturId}" class="sb-btn sb-btn-primary sb-btn-sm">Bayar</button>`
+        : '';
+      const tempoCell = f.metodeBayar === 'CASH'
+        ? `<span class="text-xs text-slate-500">Tunai (${escapeHtml(formatDate(f.tanggalBayar))})</span>`
+        : badgeJatuhTempo(f.statusJatuhTempo, f.jatuhTempo);
+
+      return `
+        <tr>
+          <td class="font-mono-code font-semibold">F${f.fakturId}</td>
+          <td class="font-mono-code text-xs"><a href="/pesanan/${f.pesananId}" class="text-blue-700 hover:underline">PO${f.pesananId}</a></td>
+          <td class="font-semibold text-slate-900">${escapeHtml(f.namaSupplier)}</td>
+          <td><span class="sb-badge sb-badge-neutral">${escapeHtml(f.metodeBayar)}</span></td>
+          <td class="tabular-nums font-semibold">${escapeHtml(formatRupiah(f.totalBayar))}</td>
+          <td>${badgeFaktur(f.statusBayar)}</td>
+          <td>${tempoCell}</td>
+          <td>
+            <div class="flex flex-wrap gap-1.5">
+              <a href="/faktur/${f.fakturId}" class="sb-btn sb-btn-secondary sb-btn-sm no-underline">Detail / Cetak</a>
+              ${bayarBtn}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('tbody-faktur').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-bayar]');
+    if (!btn) return;
+    const id = btn.dataset.bayar;
+    if (!window.confirm(`Tandai faktur F${id} sebagai LUNAS hari ini?`)) return;
+    btn.disabled = true;
+    try {
+      await apiFetch(`/api/faktur/${id}/bayar`, { method: 'PUT' });
+      showToast(`Faktur F${id} berhasil dilunasi.`, 'success');
+      loadFaktur();
+    } catch (err) {
+      showToast(err.message, 'error');
+      btn.disabled = false;
+    }
+  });
+
+  filterSelect.addEventListener('change', loadFaktur);
+  document.getElementById('fkt-retry-btn').addEventListener('click', loadFaktur);
+  loadFaktur();
+});
+</script>
+</body>
+</html>

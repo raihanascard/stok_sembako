@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="id" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Login')}"></head>
+<body class="min-h-screen flex items-center justify-center p-4 sm:p-8"
+      style="background: linear-gradient(180deg, #3D6BA6 0%, #5B87B8 42%, #8EB6D9 76%, #B7D5F1 100%);">
+
+<main class="w-full max-w-[900px]">
+    <div class="bg-white rounded-[24px] overflow-hidden shadow-[0_24px_60px_-14px_rgba(15,38,84,0.28)] grid grid-cols-1 md:grid-cols-12">
+
+        <!-- Solid #1E3B8B left panel matching app sidebar so it anchors cleanly against the sky gradient -->
+        <div class="md:col-span-5 p-7 sm:p-9 flex flex-col justify-between text-white bg-[#1E3B8B]">
+            <div class="flex items-center gap-3">
+                <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-[#1E3B8B] shadow-sm">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                        <path d="M3 8l9-5 9 5v8l-9 5-9-5V8z"/>
+                        <path d="M3 8l9 5 9-5"/>
+                        <path d="M12 13v9"/>
+                    </svg>
+                </span>
+                <span class="text-xl font-bold tracking-tight">StokSembako</span>
+            </div>
+
+            <div class="my-6 md:my-4 flex items-center justify-center">
+                <svg class="w-full max-w-[290px] h-auto" viewBox="0 0 320 260" fill="none" aria-hidden="true">
+                    <circle cx="160" cy="134" r="104" fill="#FFFFFF" fill-opacity="0.11"/>
+                    <ellipse cx="160" cy="228" rx="116" ry="12" fill="#0B193B" fill-opacity="0.34"/>
+
+                    <!-- Warehouse shelving rack with stacked cartons -->
+                    <rect x="38" y="48" width="7" height="176" rx="3.5" fill="#112554"/>
+                    <rect x="172" y="48" width="7" height="176" rx="3.5" fill="#112554"/>
+                    <rect x="33" y="96" width="151" height="8" rx="4" fill="#F97316"/>
+                    <rect x="33" y="156" width="151" height="8" rx="4" fill="#F97316"/>
+                    <rect x="33" y="216" width="151" height="8" rx="4" fill="#F97316"/>
+
+                    <!-- Top rack boxes -->
+                    <rect x="52" y="56" width="40" height="40" rx="6" fill="#F5C794"/>
+                    <path d="M67 56 V67 H77 V56" fill="#D99B58"/>
+                    <rect x="98" y="64" width="34" height="32" rx="5" fill="#E8B074"/>
+                    <rect x="136" y="54" width="30" height="42" rx="5" fill="#F5C794"/>
+
+                    <!-- Middle rack boxes -->
+                    <rect x="50" y="116" width="46" height="40" rx="6" fill="#E8B074"/>
+                    <path d="M68 116 V127 H78 V116" fill="#C98744"/>
+                    <rect x="102" y="122" width="36" height="34" rx="5" fill="#F5C794"/>
+                    <rect x="142" y="114" width="24" height="42" rx="5" fill="#D99B58"/>
+
+                    <!-- Bottom rack boxes -->
+                    <rect x="52" y="174" width="54" height="42" rx="6" fill="#F5C794"/>
+                    <path d="M74 174 V186 H84 V174" fill="#D99B58"/>
+                    <rect x="112" y="182" width="46" height="34" rx="5" fill="#E8B074"/>
+
+                    <!-- Sembako grocery basket (right foreground) -->
+                    <path d="M168 116 C168 106 177 100 188 100 H216 C227 100 234 106 234 116 L238 168 H164 Z" fill="#F8FAFC"/>
+                    <rect x="177" y="120" width="48" height="15" rx="4" fill="#2563EB"/>
+                    <rect x="220" y="94" width="26" height="74" rx="10" fill="#FBBF24"/>
+                    <rect x="228" y="83" width="10" height="13" rx="3" fill="#D97706"/>
+                    <path d="M246 110 L264 96 L282 110 V168 H246 Z" fill="#60A5FA"/>
+                    <rect x="253" y="125" width="22" height="18" rx="3" fill="#FFFFFF" fill-opacity="0.88"/>
+                    <rect x="190" y="132" width="46" height="36" rx="7" fill="#EF4444"/>
+                    <path d="M150 166 H292 L279 220 C277 227 270 232 261 232 H181 C172 232 165 227 163 220 Z" fill="#EA580C"/>
+                    <rect x="145" y="160" width="152" height="12" rx="6" fill="#F97316"/>
+                    <path d="M192 164 C201 142 241 142 250 164" stroke="#1E293B" stroke-width="6.5" stroke-linecap="round"/>
+                    <path d="M180 183 V216 M200 183 V216 M221 183 V216 M242 183 V216 M262 183 V216"
+                          stroke="#9A3412" stroke-width="5.5" stroke-linecap="round"/>
+                </svg>
+            </div>
+
+            <div class="hidden md:block h-2"></div>
+        </div>
+
+        <!-- Right white login form panel -->
+        <div class="md:col-span-7 bg-white p-7 sm:p-11 flex flex-col justify-center">
+            <div class="w-full max-w-sm mx-auto">
+                <h1 class="text-2xl sm:text-[28px] font-bold text-slate-900 tracking-tight mb-7">Login</h1>
+
+                <div id="login-error" role="alert"
+                     class="hidden mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"></div>
+
+                <form id="login-form" class="space-y-5" novalidate>
+                    <div>
+                        <label for="username" class="block text-xs font-semibold text-slate-700 mb-1.5">Username</label>
+                        <input id="username" name="username" type="text" autocomplete="username" required
+                               placeholder="Masukkan username"
+                               class="w-full rounded-xl bg-white border border-slate-200 px-4 py-3 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#1D4ED8] focus:ring-4 focus:ring-blue-500/15 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label for="password" class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
+                        <div class="relative">
+                            <input id="password" name="password" type="password" autocomplete="current-password" required
+                                   placeholder="Masukkan password"
+                                   class="w-full rounded-xl bg-white border border-slate-200 px-4 py-3 pr-24 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-[#1D4ED8] focus:ring-4 focus:ring-blue-500/15 focus:outline-none">
+                            <button id="toggle-password" type="button"
+                                    class="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors">
+                                Tampilkan
+                            </button>
+                        </div>
+                    </div>
+
+                    <button id="login-submit" type="submit"
+                            class="w-full min-h-[46px] rounded-xl bg-[#1D4ED8] hover:bg-[#1E3B8B] text-white text-sm font-semibold shadow-sm transition-colors mt-2">
+                        Masuk
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const form = document.getElementById('login-form');
+  const errorBox = document.getElementById('login-error');
+  const submitBtn = document.getElementById('login-submit');
+  const passInput = document.getElementById('password');
+  const toggleBtn = document.getElementById('toggle-password');
+
+  toggleBtn.addEventListener('click', () => {
+    const isPassword = passInput.type === 'password';
+    passInput.type = isPassword ? 'text' : 'password';
+    toggleBtn.textContent = isPassword ? 'Sembunyikan' : 'Tampilkan';
+  });
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorBox.classList.add('hidden');
+    const username = document.getElementById('username').value.trim();
+    const password = passInput.value;
+
+    if (!username || !password) {
+      errorBox.textContent = 'Username dan password wajib diisi.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Memeriksa akun...';
+
+    try {
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        errorBox.textContent = data.message || 'Username atau password salah.';
+        errorBox.classList.remove('hidden');
+        return;
+      }
+      window.location.href = '/dashboard';
+    } catch (err) {
+      errorBox.textContent = 'Tidak dapat terhubung ke server. Periksa apakah aplikasi berjalan.';
+      errorBox.classList.remove('hidden');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Masuk';
+    }
+  });
+});
+</script>
+</body>
+</html>
